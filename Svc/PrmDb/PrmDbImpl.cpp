@@ -109,7 +109,7 @@ PrmDbImpl::PrmLoadStatus PrmDbImpl::loadSafeDefaults(const U8* const data, const
 
     // Seed STAGING and swap on success so a bad image never leaves ACTIVE half-seeded.
     if (this->m_startupFileLoaded) {
-        this->dbCopy(PrmDbType::DB_STAGING, PrmDbType::DB_ACTIVE);
+        *this->m_stagingDb = *this->m_activeDb;
     } else {
         this->clearDb(PrmDbType::DB_STAGING);
     }

@@ -1640,8 +1640,10 @@ void PrmDbTester::runSafeDefaultsMissingOnlyOnGoodLoad() {
     FwSizeType imgLen = 0;
     this->buildSafeImage(img, imgLen);
     this->goodStartupLoad();
+    this->clearEvents();
 
     EXPECT_EQ(PrmDbImpl::SUCCESS, this->m_impl.loadSafeDefaults(img, imgLen));
+    ASSERT_EVENTS_SIZE(0);
 
     Fw::ParamBuffer pb;
     EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 2);
