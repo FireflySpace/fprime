@@ -132,7 +132,11 @@ void PrmDbImpl::PRM_SAVE_FILE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
         return;
     }
 
-    FW_ASSERT(this->m_fileName.length() > 0);
+    if (this->m_fileName.length() == 0) {
+        this->log_WARNING_HI_PrmFileNotConfigured();
+        this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::EXECUTION_ERROR);
+        return;
+    }
 
     Os::SandboxedFile paramFile;
     this->applySandbox(paramFile);
