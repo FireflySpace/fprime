@@ -33,6 +33,7 @@ class PrmDbTester : public PrmDbGTestBase {
     void runPrmFileLoadWithErrors();
     void runPrmFileLoadIllegal();
     void runPrmFileLoadEmptyFileName();
+    void runFileSaveNotConfigured();
     void runPrmFileLoadSandboxViolation();
     void runShorterSaveDoesNotCorrupt();
 
