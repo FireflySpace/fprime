@@ -22,6 +22,7 @@ class PrmDbTester : public PrmDbGTestBase {
 
     void runNominalPopulate();
     void runNominalSaveFile();
+    void runPrmFileSaveNotConfigured();
     void runNominalLoadFile();
     void runMissingExtraParams();
     void runFileReadError();
@@ -33,7 +34,6 @@ class PrmDbTester : public PrmDbGTestBase {
     void runPrmFileLoadWithErrors();
     void runPrmFileLoadIllegal();
     void runPrmFileLoadEmptyFileName();
-    void runFileSaveNotConfigured();
     void runPrmFileLoadSandboxViolation();
     void runShorterSaveDoesNotCorrupt();
 

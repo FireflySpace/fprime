@@ -1146,7 +1146,7 @@ void PrmDbTester::runPrmFileLoadEmptyFileName() {
     Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
 }
 
-void PrmDbTester::runFileSaveNotConfigured() {
+void PrmDbTester::runPrmFileSaveNotConfigured() {
     Os::Stub::File::Test::StaticData::setWriteResult(m_io_data, sizeof m_io_data);
     Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
     this->runNominalPopulate();

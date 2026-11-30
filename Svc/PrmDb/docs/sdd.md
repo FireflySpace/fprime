@@ -42,7 +42,7 @@ The `Svc::PrmDb` component stores parameter values in a table by parameter ID. T
 
 When a new parameter value is written to the `setPrm` port, the table in memory is updated, and the flag indicating a valid value is set.
 
-When the component receives the `PRM_SAVE_FILE` command, it saves the entire table to the file, overwriting the old values. Unless the file is written, any parameter updates will be lost when the software is restarted. If `configure(file)` was never called, there is no file to save to: the command emits `PrmFileNotConfigured`, returns `EXECUTION_ERROR`, and opens no file.
+When the component receives the `PRM_SAVE_FILE` command, it saves the entire table to the file, overwriting the old values. Unless the file is written, any parameter updates will be lost when the software is restarted. If no file name is configured (`configure(file)` not called, or called with an empty name), the command emits `PrmFileNotConfigured`, returns `EXECUTION_ERROR`, and opens no file.
 
 The `PRM_LOAD_FILE` command loads a parameter file from an operator-supplied path into the staging database. Paths rejected by the sandbox emit a `PrmFileReadError` event with an `OPEN` stage. An empty file name is rejected before the load begins: the command emits `PrmDbFileLoadFailed`, returns `VALIDATION_ERROR`, and leaves the staging database and load state unchanged.
 

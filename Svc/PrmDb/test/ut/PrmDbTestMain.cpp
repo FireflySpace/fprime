@@ -295,7 +295,7 @@ TEST(ParameterDbTest, PrmFileSaveNotConfigured) {
     // connect ports
     connectPorts(impl, tester);
 
-    tester.runFileSaveNotConfigured();
+    tester.runPrmFileSaveNotConfigured();
 }
 
 TEST(ParameterDbTest, PrmFileLoadSandboxViolation) {

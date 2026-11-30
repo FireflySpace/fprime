@@ -119,7 +119,7 @@ event PrmFileBadCrc(
     format "Parameter file failed CRC. Read: 0x{x} Computed: 0x{x}"
 
 @ PRM_SAVE_FILE rejected because no parameter file is configured
-event PrmFileNotConfigured \
+event PrmFileNotConfigured() \
     severity warning high \
     id 13 \
     format "No parameter file configured. Parameter file save not performed."
