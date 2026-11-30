@@ -383,6 +383,57 @@ TEST(ParameterDbTest, SafeDefaultsParseError) {
     tester.runSafeDefaultsParseError();
 }
 
+TEST(ParameterDbTest, SafeDefaultsBadCrc) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    // connect ports
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsBadCrc();
+}
+
+TEST(ParameterDbTest, SafeDefaultsNoSlots) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    // connect ports
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsNoSlots();
+}
+
+TEST(ParameterDbTest, SafeDefaultsBadImageKeepsGoodLoad) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    // connect ports
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsBadImageKeepsGoodLoad();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

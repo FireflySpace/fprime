@@ -40,6 +40,9 @@ class PrmDbTester : public PrmDbGTestBase {
     void runSafeDefaultsMissingOnlyOnGoodLoad();
     void runSafeDefaultsEmptyBlobNoOp();
     void runSafeDefaultsParseError();
+    void runSafeDefaultsBadCrc();
+    void runSafeDefaultsNoSlots();
+    void runSafeDefaultsBadImageKeepsGoodLoad();
 
     void runRefPrmFile();
 
@@ -47,6 +50,11 @@ class PrmDbTester : public PrmDbGTestBase {
     bool dbEqual();
     // Serialize the active DB to an in-memory .dat image via PRM_SAVE_FILE.
     void saveActiveToImage(U8* imgOut, FwSizeType& imgLen);
+    void setImageCrc(U8* img, FwSizeType imgLen);
+    void buildSafeImage(U8* imgOut, FwSizeType& imgLen);
+    void failStartupLoadWithStaleValue();
+    void goodStartupLoad();
+    void expectOnlyStaleValue();
 
     //! Handler for from_pingOut
     //!

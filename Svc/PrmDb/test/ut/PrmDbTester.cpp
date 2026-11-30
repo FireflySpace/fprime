@@ -1541,6 +1541,15 @@ void PrmDbTester::runShorterSaveDoesNotCorrupt() {
     EXPECT_EQ(Fw::ParamValid::INVALID, this->invoke_to_getPrm(0, ID_C, pBuff).e);
 }
 
+namespace {
+const FwPrmIdType SAFE_ID_A = 0x1000;
+const F64 SAFE_VAL_A = 120.0;
+const FwPrmIdType SAFE_ID_B = 0x2000;
+const U32 SAFE_VAL_B = 250;
+const FwPrmIdType STALE_ID = 0x9999;
+const F64 FILE_VAL_A = 60.0;
+}  // namespace
+
 void PrmDbTester::saveActiveToImage(U8* imgOut, FwSizeType& imgLen) {
     Os::Stub::File::Test::StaticData::setWriteResult(m_io_data, sizeof m_io_data);
     Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
@@ -1554,130 +1563,200 @@ void PrmDbTester::saveActiveToImage(U8* imgOut, FwSizeType& imgLen) {
     std::memcpy(imgOut, m_io_data, imgLen);
 }
 
-void PrmDbTester::runSafeDefaultsWholesaleOnFailedLoad() {
+void PrmDbTester::setImageCrc(U8* img, FwSizeType imgLen) {
+    Utils::Hash hash;
+    hash.update(&img[sizeof(U32)], imgLen - sizeof(U32));
+    U32 crc = 0;
+    hash.finalize(crc);
+    crc = ~crc;
+    Fw::ExternalSerializeBuffer header(img, sizeof(U32));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, header.serializeFrom(crc));
+}
+
+void PrmDbTester::buildSafeImage(U8* imgOut, FwSizeType& imgLen) {
     Fw::ParamBuffer pb;
-    const FwPrmIdType idA = 0x1000;
-    const F64 valA = 120.0;
-    const FwPrmIdType idB = 0x2000;
-    const U32 valB = 250;
-
-    // Build the compiled-in safe image from a known 2-parameter set.
     this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
     pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(valA));
-    this->m_impl.updateAddPrmImpl(idA, pb, PrmDbType::DB_ACTIVE);
+    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(SAFE_VAL_A));
+    this->m_impl.updateAddPrmImpl(SAFE_ID_A, pb, PrmDbType::DB_ACTIVE);
     pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(valB));
-    this->m_impl.updateAddPrmImpl(idB, pb, PrmDbType::DB_ACTIVE);
-
-    U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
-    FwSizeType imgLen = 0;
-    this->saveActiveToImage(img, imgLen);
-
-    // A failed on-disk load left ACTIVE holding only a stale partial value.
+    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(SAFE_VAL_B));
+    this->m_impl.updateAddPrmImpl(SAFE_ID_B, pb, PrmDbType::DB_ACTIVE);
+    this->saveActiveToImage(imgOut, imgLen);
     this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
-    const FwPrmIdType idStale = 0x9999;
+}
+
+void PrmDbTester::failStartupLoadWithStaleValue() {
+    Os::Stub::File::Test::StaticData::setNextStatus(Os::File::DOESNT_EXIST);
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.readParamFile());
+    Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
+    EXPECT_FALSE(this->m_impl.m_startupFileLoaded);
+
+    Fw::ParamBuffer pb;
     pb.resetSer();
     EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(static_cast<U32>(0xDEAD)));
-    this->m_impl.updateAddPrmImpl(idStale, pb, PrmDbType::DB_ACTIVE);
+    this->m_impl.updateAddPrmImpl(STALE_ID, pb, PrmDbType::DB_ACTIVE);
+    this->clearEvents();
+    this->clearHistory();
+}
 
-    // Failed load => all-or-nothing: drop the partial DB, seed the full safe set.
-    this->m_impl.loadSafeDefaults(img, imgLen, false);
+void PrmDbTester::expectOnlyStaleValue() {
+    Fw::ParamBuffer pb;
+    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 1);
+    EXPECT_EQ(this->m_impl.m_stagingDb->getSize(), 0);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, STALE_ID, pb).e);
+    pb.resetSer();
+    EXPECT_EQ(Fw::ParamValid::INVALID, this->invoke_to_getPrm(0, SAFE_ID_A, pb).e);
+}
 
+void PrmDbTester::runSafeDefaultsWholesaleOnFailedLoad() {
+    U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
+    FwSizeType imgLen = 0;
+    this->buildSafeImage(img, imgLen);
+    this->failStartupLoadWithStaleValue();
+
+    EXPECT_EQ(PrmDbImpl::SUCCESS, this->m_impl.loadSafeDefaults(img, imgLen));
+
+    Fw::ParamBuffer pb;
     EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 2);
-    pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::INVALID, this->invoke_to_getPrm(0, idStale, pb).e);
+    EXPECT_EQ(this->m_impl.m_stagingDb->getSize(), 0);
+    EXPECT_EQ(Fw::ParamValid::INVALID, this->invoke_to_getPrm(0, STALE_ID, pb).e);
 
     pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, idA, pb).e);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, SAFE_ID_A, pb).e);
     F64 gotA = 0.0;
     EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.deserializeTo(gotA));
-    EXPECT_EQ(gotA, valA);
+    EXPECT_EQ(gotA, SAFE_VAL_A);
 
     pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, idB, pb).e);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, SAFE_ID_B, pb).e);
     U32 gotB = 0;
     EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.deserializeTo(gotB));
-    EXPECT_EQ(gotB, valB);
+    EXPECT_EQ(gotB, SAFE_VAL_B);
 }
 
 void PrmDbTester::runSafeDefaultsMissingOnlyOnGoodLoad() {
-    Fw::ParamBuffer pb;
-    const FwPrmIdType idA = 0x1000;
-    const F64 safeValA = 120.0;
-    const FwPrmIdType idB = 0x2000;
-    const U32 safeValB = 250;
-
-    // Build the safe image (idA, idB).
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
-    pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(safeValA));
-    this->m_impl.updateAddPrmImpl(idA, pb, PrmDbType::DB_ACTIVE);
-    pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(safeValB));
-    this->m_impl.updateAddPrmImpl(idB, pb, PrmDbType::DB_ACTIVE);
-
     U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
     FwSizeType imgLen = 0;
-    this->saveActiveToImage(img, imgLen);
+    this->buildSafeImage(img, imgLen);
+    this->goodStartupLoad();
 
-    // A good on-disk load already supplied idA with its own (different) value.
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
-    const F64 fileValA = 60.0;
-    pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(fileValA));
-    this->m_impl.updateAddPrmImpl(idA, pb, PrmDbType::DB_ACTIVE);
+    EXPECT_EQ(PrmDbImpl::SUCCESS, this->m_impl.loadSafeDefaults(img, imgLen));
 
-    // Good load => backfill missing ids only; the file's value for idA must win.
-    this->m_impl.loadSafeDefaults(img, imgLen, true);
-
+    Fw::ParamBuffer pb;
     EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 2);
+    EXPECT_EQ(this->m_impl.m_stagingDb->getSize(), 0);
     pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, idA, pb).e);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, SAFE_ID_A, pb).e);
     F64 gotA = 0.0;
     EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.deserializeTo(gotA));
-    EXPECT_EQ(gotA, fileValA);
+    EXPECT_EQ(gotA, FILE_VAL_A);
 
     pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, idB, pb).e);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, SAFE_ID_B, pb).e);
     U32 gotB = 0;
     EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.deserializeTo(gotB));
-    EXPECT_EQ(gotB, safeValB);
+    EXPECT_EQ(gotB, SAFE_VAL_B);
+}
+
+void PrmDbTester::runSafeDefaultsBadImageKeepsGoodLoad() {
+    U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
+    FwSizeType imgLen = 0;
+    this->buildSafeImage(img, imgLen);
+    img[imgLen - 1] ^= 0xFF;
+    this->goodStartupLoad();
+    this->clearEvents();
+
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(img, imgLen));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileBadCrc_SIZE(1);
+    Fw::ParamBuffer pb;
+    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 1);
+    EXPECT_EQ(this->m_impl.m_stagingDb->getSize(), 0);
+    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, SAFE_ID_A, pb).e);
+    F64 gotA = 0.0;
+    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.deserializeTo(gotA));
+    EXPECT_EQ(gotA, FILE_VAL_A);
+}
+
+void PrmDbTester::goodStartupLoad() {
+    Fw::ParamBuffer pb;
+    pb.resetSer();
+    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(FILE_VAL_A));
+    this->m_impl.updateAddPrmImpl(SAFE_ID_A, pb, PrmDbType::DB_ACTIVE);
+    U8 fileImg[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
+    FwSizeType fileLen = 0;
+    this->saveActiveToImage(fileImg, fileLen);
+
+    Os::Stub::File::Test::StaticData::setReadResult(m_io_data, fileLen);
+    Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
+    EXPECT_EQ(PrmDbImpl::SUCCESS, this->m_impl.readParamFile());
+    EXPECT_TRUE(this->m_impl.m_startupFileLoaded);
+    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 1);
 }
 
 void PrmDbTester::runSafeDefaultsEmptyBlobNoOp() {
-    Fw::ParamBuffer pb;
-    const FwPrmIdType id = 0x55;
-    const U32 val = 0x1234;
+    this->failStartupLoadWithStaleValue();
 
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
-    pb.resetSer();
-    EXPECT_EQ(Fw::FW_SERIALIZE_OK, pb.serializeFrom(val));
-    this->m_impl.updateAddPrmImpl(id, pb, PrmDbType::DB_ACTIVE);
-
-    // Header-only image: nothing to seed, so even a failed load leaves ACTIVE untouched.
     U8 emptyImg[sizeof(U32)] = {0, 0, 0, 0};
-    this->m_impl.loadSafeDefaults(emptyImg, sizeof(emptyImg), false);
-    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 1);
+    EXPECT_EQ(PrmDbImpl::SUCCESS, this->m_impl.loadSafeDefaults(emptyImg, sizeof(emptyImg)));
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(nullptr, 64));
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(emptyImg, sizeof(U32) - 1));
+    ASSERT_EVENTS_SIZE(0);
+    this->expectOnlyStaleValue();
+}
 
-    // Null / too-short buffers return early without touching ACTIVE.
-    this->m_impl.loadSafeDefaults(nullptr, 64, false);
-    this->m_impl.loadSafeDefaults(emptyImg, sizeof(U32) - 1, false);
-    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 1);
+void PrmDbTester::runSafeDefaultsBadCrc() {
+    U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
+    FwSizeType imgLen = 0;
+    this->buildSafeImage(img, imgLen);
+    img[imgLen - 1] ^= 0xFF;
+    this->failStartupLoadWithStaleValue();
 
-    pb.resetSer();
-    EXPECT_EQ(Fw::ParamValid::VALID, this->invoke_to_getPrm(0, id, pb).e);
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(img, imgLen));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileBadCrc_SIZE(1);
+    this->expectOnlyStaleValue();
 }
 
 void PrmDbTester::runSafeDefaultsParseError() {
-    this->m_impl.clearDb(PrmDbType::DB_ACTIVE);
-    // 4-byte CRC header then a byte where the 0xA5 record delimiter is required.
-    U8 bad[8] = {0, 0, 0, 0, 0x00, 0, 0, 0};
-    this->clearEvents();
-    // Good load so the parse runs without the wholesale clear; the bad delimiter is reported.
-    this->m_impl.loadSafeDefaults(bad, sizeof(bad), true);
+    U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
+    FwSizeType imgLen = 0;
+    this->buildSafeImage(img, imgLen);
+    ASSERT_LT(imgLen, static_cast<FwSizeType>(sizeof(img)));
+    img[imgLen++] = 0x00;
+    this->setImageCrc(img, imgLen);
+    this->failStartupLoadWithStaleValue();
+
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(img, imgLen));
+
     ASSERT_EVENTS_PrmFileReadError_SIZE(1);
-    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::DELIMITER_VALUE, 0, 0x00);
+    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::DELIMITER_VALUE, 2, 0x00);
+    this->expectOnlyStaleValue();
+}
+
+void PrmDbTester::runSafeDefaultsNoSlots() {
+    const U32 numRecords = PRMDB_NUM_DB_ENTRIES + 1;
+    U8 img[sizeof(U32) + numRecords * (sizeof(U8) + sizeof(U32) + sizeof(FwPrmIdType) + sizeof(U32))];
+    Fw::ExternalSerializeBuffer image(img, sizeof(img));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, image.serializeFrom(static_cast<U32>(0)));
+    for (U32 record = 0; record < numRecords; record++) {
+        ASSERT_EQ(Fw::FW_SERIALIZE_OK, image.serializeFrom(static_cast<U8>(PRMDB_ENTRY_DELIMITER)));
+        ASSERT_EQ(Fw::FW_SERIALIZE_OK, image.serializeFrom(static_cast<U32>(sizeof(FwPrmIdType) + sizeof(U32))));
+        ASSERT_EQ(Fw::FW_SERIALIZE_OK, image.serializeFrom(static_cast<FwPrmIdType>(0x100 + record)));
+        ASSERT_EQ(Fw::FW_SERIALIZE_OK, image.serializeFrom(record));
+    }
+    ASSERT_EQ(static_cast<FwSizeType>(image.getSize()), static_cast<FwSizeType>(sizeof(img)));
+    this->setImageCrc(img, sizeof(img));
+    this->failStartupLoadWithStaleValue();
+
+    EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(img, sizeof(img)));
+
+    ASSERT_EVENTS_PrmDbFull_SIZE(1);
+    ASSERT_EVENTS_PrmDbFull(0, static_cast<FwPrmIdType>(0x100 + PRMDB_NUM_DB_ENTRIES));
+    this->expectOnlyStaleValue();
 }
 
 PrmDbTester* PrmDbTester::PrmDbTestFile::s_tester = nullptr;

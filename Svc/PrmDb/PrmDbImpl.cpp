@@ -35,7 +35,8 @@ class WorkingBuffer : public Fw::LinearBufferBase {
 //! ----------------------------------------------------------------------
 //! Construction, initialization, and destruction
 //! ----------------------------------------------------------------------
-PrmDbImpl::PrmDbImpl(const char* name) : PrmDbComponentBase(name), m_state(PrmDbFileLoadState::IDLE) {
+PrmDbImpl::PrmDbImpl(const char* name)
+    : PrmDbComponentBase(name), m_state(PrmDbFileLoadState::IDLE), m_startupFileLoaded(false) {
     this->m_activeDb = &this->m_dbStore1;
     this->m_stagingDb = &this->m_dbStore2;
 
@@ -72,24 +73,49 @@ PrmDbImpl::PrmLoadStatus PrmDbImpl::readParamFile() {
     this->clearDb(PrmDbType::DB_STAGING);
 
     // Read parameter file to active database
-    return readParamFileImpl(this->m_fileName, PrmDbType::DB_ACTIVE);
+    const PrmLoadStatus status = readParamFileImpl(this->m_fileName, PrmDbType::DB_ACTIVE);
+    this->m_startupFileLoaded = (status == PrmLoadStatus::SUCCESS);
+    return status;
 }
 
-void PrmDbImpl::loadSafeDefaults(const U8* data, FwSizeType len, bool fileLoadSucceeded) {
-    // Parse an in-memory .dat image (same format readParamFileImpl reads) and seed
-    // ACTIVE with any id not already present, so a good runtime file always wins.
-    if ((data == nullptr) || (len < sizeof(U32))) {
-        return;
-    }
+PrmDbImpl::PrmLoadStatus PrmDbImpl::loadSafeDefaults(const U8* const data, const FwSizeType len) {
+    FW_ASSERT(static_cast<FwAssertArgType>(m_state == PrmDbFileLoadState::IDLE));
 
-    // All-or-nothing: on a failed/partial file load, drop the partial values so ACTIVE
-    // becomes the clean safe baseline instead of a file+safe+default hybrid.
-    if (!fileLoadSucceeded && (len > sizeof(U32))) {
-        this->clearDb(PrmDbType::DB_ACTIVE);
+    if ((data == nullptr) || (len < sizeof(U32))) {
+        return PrmLoadStatus::ERROR;
+    }
+    if (len == sizeof(U32)) {
+        return PrmLoadStatus::SUCCESS;
     }
 
     WorkingBuffer work;
-    FwSizeType pos = sizeof(U32);  // skip the 4-byte CRC header
+    U32 imageCrc = 0;
+    (void)std::memcpy(work.getBuffAddr(), data, sizeof(U32));
+    Fw::SerializeStatus serStat = work.setBuffLen(sizeof(U32));
+    FW_ASSERT(Fw::FW_SERIALIZE_OK == serStat, static_cast<FwAssertArgType>(serStat));
+    work.resetDeser();
+    serStat = work.deserializeTo(imageCrc);
+    FW_ASSERT(Fw::FW_SERIALIZE_OK == serStat, static_cast<FwAssertArgType>(serStat));
+
+    Utils::Hash hash;
+    hash.update(&data[sizeof(U32)], len - sizeof(U32));
+    U32 computedCrc = 0;
+    hash.finalize(computedCrc);
+    computedCrc = ~computedCrc;
+    if (imageCrc != computedCrc) {
+        this->log_WARNING_HI_PrmFileBadCrc(imageCrc, computedCrc);
+        return PrmLoadStatus::ERROR;
+    }
+
+    // Seed STAGING and swap on success so a bad image never leaves ACTIVE half-seeded.
+    if (this->m_startupFileLoaded) {
+        this->dbCopy(PrmDbType::DB_STAGING, PrmDbType::DB_ACTIVE);
+    } else {
+        this->clearDb(PrmDbType::DB_STAGING);
+    }
+
+    PrmLoadStatus status = PrmLoadStatus::SUCCESS;
+    FwSizeType pos = sizeof(U32);
     U32 recordNum = 0;
 
     while (pos < len) {
@@ -98,17 +124,19 @@ void PrmDbImpl::loadSafeDefaults(const U8* data, FwSizeType len, bool fileLoadSu
         if (PRMDB_ENTRY_DELIMITER != delimiter) {
             this->log_WARNING_HI_PrmFileReadError(PrmReadError::DELIMITER_VALUE, static_cast<I32>(recordNum),
                                                   delimiter);
-            return;
+            status = PrmLoadStatus::ERROR;
+            break;
         }
 
         if (pos + sizeof(U32) > len) {
             this->log_WARNING_HI_PrmFileReadError(PrmReadError::RECORD_SIZE, static_cast<I32>(recordNum),
                                                   static_cast<I32>(len - pos));
-            return;
+            status = PrmLoadStatus::ERROR;
+            break;
         }
         U32 recordSize = 0;
         (void)std::memcpy(work.getBuffAddr(), &data[pos], sizeof(U32));
-        Fw::SerializeStatus serStat = work.setBuffLen(sizeof(U32));
+        serStat = work.setBuffLen(sizeof(U32));
         FW_ASSERT(Fw::FW_SERIALIZE_OK == serStat, static_cast<FwAssertArgType>(serStat));
         work.resetDeser();
         serStat = work.deserializeTo(recordSize);
@@ -118,12 +146,14 @@ void PrmDbImpl::loadSafeDefaults(const U8* data, FwSizeType len, bool fileLoadSu
         if ((recordSize < sizeof(FwPrmIdType)) || (recordSize > FW_PARAM_BUFFER_MAX_SIZE + sizeof(FwPrmIdType))) {
             this->log_WARNING_HI_PrmFileReadError(PrmReadError::RECORD_SIZE_VALUE, static_cast<I32>(recordNum),
                                                   static_cast<I32>(recordSize));
-            return;
+            status = PrmLoadStatus::ERROR;
+            break;
         }
         if (pos + recordSize > len) {
             this->log_WARNING_HI_PrmFileReadError(PrmReadError::PARAMETER_VALUE, static_cast<I32>(recordNum),
                                                   static_cast<I32>(len - pos));
-            return;
+            status = PrmLoadStatus::ERROR;
+            break;
         }
 
         FwPrmIdType parameterId = 0;
@@ -144,11 +174,25 @@ void PrmDbImpl::loadSafeDefaults(const U8* data, FwSizeType len, bool fileLoadSu
         recordNum++;
 
         Fw::ParamBuffer existing;
-        if (this->m_activeDb->find(parameterId, existing).e == Fw::Success::SUCCESS) {
-            continue;  // file already supplied this id; do not overwrite
+        if (this->m_stagingDb->find(parameterId, existing).e == Fw::Success::SUCCESS) {
+            continue;  // a loaded file value or an earlier record wins
         }
-        (void)this->updateAddPrmImpl(parameterId, value, PrmDbType::DB_ACTIVE);
+        if (this->updateAddPrmImpl(parameterId, value, PrmDbType::DB_STAGING) == NO_SLOTS) {
+            this->log_WARNING_HI_PrmDbFull(parameterId);
+            status = PrmLoadStatus::ERROR;
+            break;
+        }
     }
+
+    if (status == PrmLoadStatus::SUCCESS) {
+        this->lock();
+        PrmDbStore* const temp = this->m_activeDb;
+        this->m_activeDb = this->m_stagingDb;
+        this->unLock();
+        this->m_stagingDb = temp;
+    }
+    this->clearDb(PrmDbType::DB_STAGING);
+    return status;
 }
 
 //! ----------------------------------------------------------------------

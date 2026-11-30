@@ -80,9 +80,8 @@ class PrmDbImpl final : public PrmDbComponentBase {
     //!
     PrmLoadStatus readParamFile();  // NOTE: Assumed to run at initialization time. No guard of data structure.
 
-    //! Seed flight-safe defaults into ACTIVE: missing-only backfill after a good file load,
-    //! or a wholesale replace (all-or-nothing) after a failed/absent load. Run at init.
-    void loadSafeDefaults(const U8* data, FwSizeType len, bool fileLoadSucceeded);
+    //! Seed ACTIVE from a .dat image: backfill after a good readParamFile(), replace otherwise.
+    PrmLoadStatus loadSafeDefaults(const U8* const data, const FwSizeType len);
 
     //!  \brief PrmDb destructor
     //!
@@ -102,6 +101,7 @@ class PrmDbImpl final : public PrmDbComponentBase {
     Fw::String m_sandboxDir;  //!< directory restriction for all file access (empty = all opens rejected)
 
     PrmDbFileLoadState m_state;  // Current file load state of the parameter database
+    bool m_startupFileLoaded;    //!< Whether the last readParamFile() succeeded
 
     // Pointers to the active and staging databases
     // These point to the actual storage arrays below
