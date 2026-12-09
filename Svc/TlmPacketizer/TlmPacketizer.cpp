@@ -389,7 +389,8 @@ void TlmPacketizer ::controlIn_handler(FwIndexType portNum,
     // NUM_SECTIONS is an enum constant (not a standalone constant), so isValid() accepts it.
     // The explicit bounds check prevents an out-of-bounds write to m_sectionEnabled.
     if (section.isValid() && section < TelemetrySection::NUM_SECTIONS && enabled.isValid()) {
-        (void)(this->m_sectionEnabled[static_cast<FwSizeType>(section)] = enabled);
+        Os::ScopeLock lock(this->m_sectionEnabled.lock);
+        (void)(this->m_sectionEnabled.value[static_cast<FwSizeType>(section)] = enabled);
     } else {
         this->log_WARNING_LO_SectionUnconfigurable(section, enabled);
     }
@@ -453,8 +454,11 @@ void TlmPacketizer ::ENABLE_SECTION_cmdHandler(FwOpcodeType opCode,
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    (void)(this->m_sectionEnabled[section] = enable);
-    this->tlmWrite_SectionEnabled(this->m_sectionEnabled);
+    {
+        Os::ScopeLock lock(this->m_sectionEnabled.lock);
+        (void)(this->m_sectionEnabled.value[section] = enable);
+        this->tlmWrite_SectionEnabled(this->m_sectionEnabled.value);
+    }
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
@@ -608,7 +612,10 @@ bool TlmPacketizer::sendAllowed(const Svc::TlmSendState& sendState, FwIndexType 
         // INHERIT_FROM_PARENT here is a group-level state, whose parent is the section. Fall-through intended.
         case Svc::TlmSendState::SEND_WHEN_SECTION_ENABLED:
         case Svc::TlmSendState::INHERIT_FROM_PARENT:
-            return this->m_sectionEnabled[static_cast<FwSizeType>(section)] == Fw::Enabled::ENABLED;
+        {
+            Os::ScopeLock lock(this->m_sectionEnabled.lock);
+            return this->m_sectionEnabled.value[static_cast<FwSizeType>(section)] == Fw::Enabled::ENABLED;
+        }
         default:
             FW_ASSERT(0, static_cast<FwAssertArgType>(sendState.e));
             return false;
@@ -813,7 +820,8 @@ Fw::SerializeStatus TlmPacketizer::deserializeParam(const FwPrmIdType base_id,
                     status = Fw::FW_DESERIALIZE_SIZE_MISMATCH;
                 }
                 if (status == Fw::FW_SERIALIZE_OK) {
-                    this->m_sectionEnabled = loaded;
+                    Os::ScopeLock lock(this->m_sectionEnabled.lock);
+                    this->m_sectionEnabled.value = loaded;
                 }
                 return status;
             }
@@ -839,8 +847,10 @@ Fw::SerializeStatus TlmPacketizer::serializeParam(const FwPrmIdType base_id,
                                                   const FwPrmIdType local_id,
                                                   Fw::SerialBufferBase& buff) const {
     switch (local_id) {
-        case PARAMID_SECTION_ENABLED:
-            return buff.serializeFrom(this->m_sectionEnabled);
+        case PARAMID_SECTION_ENABLED: {
+            Os::ScopeLock lock(this->m_sectionEnabled.lock);
+            return buff.serializeFrom(this->m_sectionEnabled.value);
+        }
         case PARAMID_SECTION_CONFIGS:
             return buff.serializeFrom(this->m_groupConfigs);
         default:

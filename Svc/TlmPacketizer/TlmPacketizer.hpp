@@ -257,7 +257,10 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
 
     void missingChannel(FwChanIdType id);  //!< Helper to check to see if missing channel warning was sent
 
-    TlmPacketizer_SectionEnabled m_sectionEnabled{};
+    struct SectionEnabled {
+        mutable Os::Mutex lock;
+        TlmPacketizer_SectionEnabled value;
+    } m_sectionEnabled{};
 
     TlmPacketizer_SectionConfigs m_groupConfigs{};
 
