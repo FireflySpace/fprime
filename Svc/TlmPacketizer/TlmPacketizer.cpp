@@ -411,13 +411,16 @@ void TlmPacketizer ::SET_LEVEL_cmdHandler(const FwOpcodeType opCode, const U32 c
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    for (FwIndexType section = 0; section < TelemetrySection::NUM_SECTIONS; section++) {
-        for (FwChanIdType group = 0; group < NUM_CONFIGURABLE_TLMPACKETIZER_GROUPS; group++) {
-            this->m_groupConfigs[static_cast<FwSizeType>(section)][group].set_sendState(
-                group <= level ? Svc::TlmSendState::INHERIT_FROM_PARENT : Svc::TlmSendState::SEND_NEVER);
+    {
+        Os::ScopeLock lock(this->m_groupConfigs.lock);
+        for (FwIndexType section = 0; section < TelemetrySection::NUM_SECTIONS; section++) {
+            for (FwChanIdType group = 0; group < NUM_CONFIGURABLE_TLMPACKETIZER_GROUPS; group++) {
+                this->m_groupConfigs.value[static_cast<FwSizeType>(section)][group].set_sendState(
+                    group <= level ? Svc::TlmSendState::INHERIT_FROM_PARENT : Svc::TlmSendState::SEND_NEVER);
+            }
         }
+        this->tlmWrite_GroupConfigs(this->m_groupConfigs.value);
     }
-    this->tlmWrite_GroupConfigs(this->m_groupConfigs);
     this->log_ACTIVITY_HI_LevelSet(level);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
@@ -472,8 +475,11 @@ void TlmPacketizer ::CONFIGURE_GROUP_SEND_cmdHandler(FwOpcodeType opCode,
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
         return;
     }
-    this->m_groupConfigs[section][tlmGroup].set_sendState(sendState);
-    this->tlmWrite_GroupConfigs(this->m_groupConfigs);
+    {
+        Os::ScopeLock lock(this->m_groupConfigs.lock);
+        this->m_groupConfigs.value[section][tlmGroup].set_sendState(sendState);
+        this->tlmWrite_GroupConfigs(this->m_groupConfigs.value);
+    }
     this->log_ACTIVITY_HI_GroupSendStateSet(section, tlmGroup, sendState);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
@@ -556,8 +562,9 @@ void TlmPacketizer::configureSectionGroupRate(
     FW_ASSERT(section >= 0 and section < TelemetrySection::NUM_SECTIONS);
     FW_ASSERT(tlmGroup <= MAX_CONFIGURABLE_TLMPACKETIZER_GROUP);
 
-    this->m_groupConfigs[section][tlmGroup].set_rates(Svc::RateConfig(rateLogic, minDelta, maxDelta));
-    this->tlmWrite_GroupConfigs(this->m_groupConfigs);
+    Os::ScopeLock lock(this->m_groupConfigs.lock);
+    this->m_groupConfigs.value[section][tlmGroup].set_rates(Svc::RateConfig(rateLogic, minDelta, maxDelta));
+    this->tlmWrite_GroupConfigs(this->m_groupConfigs.value);
 }
 
 FwIndexType TlmPacketizer::sectionGroupToPort(const FwIndexType section, const FwSizeType group) {
@@ -584,9 +591,10 @@ Fw::CmdResponse TlmPacketizer::toCmdResponse(PacketStatus status) {
 }
 
 Svc::TlmSendConfig TlmPacketizer::effectiveConfig(FwIndexType section, FwChanIdType pkt) const {
+    Os::ScopeLock lock(this->m_groupConfigs.lock);
     const FwSizeType sectionIndex = static_cast<FwSizeType>(section);
     // Start from the group policy, then copy in the fields the packet overrides
-    Svc::TlmSendConfig effective = this->m_groupConfigs[sectionIndex][this->m_fillBuffers[pkt].level];
+    Svc::TlmSendConfig effective = this->m_groupConfigs.value[sectionIndex][this->m_fillBuffers[pkt].level];
     const Svc::PacketOverrideConfig& packetOverride = this->m_packetOverrides[sectionIndex][pkt];
     const Svc::PacketOverrideType overrideType = packetOverride.get_overrideType();
     const bool overridesSend = (overrideType == Svc::PacketOverrideType::OVERRIDE_SEND) or
@@ -832,7 +840,8 @@ Fw::SerializeStatus TlmPacketizer::deserializeParam(const FwPrmIdType base_id,
                     status = Fw::FW_DESERIALIZE_SIZE_MISMATCH;
                 }
                 if (status == Fw::FW_SERIALIZE_OK) {
-                    this->m_groupConfigs = loaded;
+                    Os::ScopeLock lock(this->m_groupConfigs.lock);
+                    this->m_groupConfigs.value = loaded;
                 }
                 return status;
             }
@@ -851,8 +860,10 @@ Fw::SerializeStatus TlmPacketizer::serializeParam(const FwPrmIdType base_id,
             Os::ScopeLock lock(this->m_sectionEnabled.lock);
             return buff.serializeFrom(this->m_sectionEnabled.value);
         }
-        case PARAMID_SECTION_CONFIGS:
-            return buff.serializeFrom(this->m_groupConfigs);
+        case PARAMID_SECTION_CONFIGS: {
+            Os::ScopeLock lock(this->m_groupConfigs.lock);
+            return buff.serializeFrom(this->m_groupConfigs.value);
+        }
         default:
             FW_ASSERT(false, static_cast<FwAssertArgType>(local_id));
     }

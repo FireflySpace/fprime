@@ -262,7 +262,10 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
         TlmPacketizer_SectionEnabled value;
     } m_sectionEnabled{};
 
-    TlmPacketizer_SectionConfigs m_groupConfigs{};
+    struct GroupConfigs {
+        mutable Os::Mutex lock;
+        TlmPacketizer_SectionConfigs value;
+    } m_groupConfigs{};
 
     //! Per-packet overrides; GROUP_DEFAULT entries carry no policy of their own
     TlmPacketizer_SectionPacketOverrides m_packetOverrides{};
