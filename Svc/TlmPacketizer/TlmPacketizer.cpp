@@ -38,8 +38,8 @@ TlmPacketizer ::TlmPacketizer(const char* const compName)
     this->registerExternalParameters(this);
     // clear missing tlm channel check
     for (FwChanIdType entry = 0; entry < TLMPACKETIZER_MAX_MISSING_TLM_CHECK; entry++) {
-        this->m_missTlmCheck[entry].checked = false;
-        this->m_missTlmCheck[entry].id = 0;
+        this->m_missTlmCheck.chan[entry].checked = false;
+        this->m_missTlmCheck.chan[entry].id = 0;
     }
 
     // clear packet buffers
@@ -789,14 +789,15 @@ Fw::Success TlmPacketizer::mirrorOverride(const Svc::TelemetrySection& section, 
 }
 
 void TlmPacketizer::missingChannel(FwChanIdType id) {
+    Os::ScopeLock lock(this->m_missTlmCheck.lock);
     // search to see if missing channel has already been sent
     for (FwChanIdType slot = 0; slot < TLMPACKETIZER_MAX_MISSING_TLM_CHECK; slot++) {
         // if it's been checked, return
-        if (this->m_missTlmCheck[slot].checked and (this->m_missTlmCheck[slot].id == id)) {
+        if (this->m_missTlmCheck.chan[slot].checked and (this->m_missTlmCheck.chan[slot].id == id)) {
             return;
-        } else if (not this->m_missTlmCheck[slot].checked) {
-            this->m_missTlmCheck[slot].checked = true;
-            this->m_missTlmCheck[slot].id = id;
+        } else if (not this->m_missTlmCheck.chan[slot].checked) {
+            this->m_missTlmCheck.chan[slot].checked = true;
+            this->m_missTlmCheck.chan[slot].id = id;
             this->log_WARNING_LO_NoChan(id);
             return;
         }

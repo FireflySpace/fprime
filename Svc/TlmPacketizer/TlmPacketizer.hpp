@@ -248,7 +248,12 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
     struct MissingTlmChan {
         FwChanIdType id;
         bool checked;
-    } m_missTlmCheck[TLMPACKETIZER_MAX_MISSING_TLM_CHECK];
+    };
+
+    struct MissingTlmChecks {
+        Os::Mutex lock;
+        MissingTlmChan chan[TLMPACKETIZER_MAX_MISSING_TLM_CHECK];
+    } m_missTlmCheck;
 
     void missingChannel(FwChanIdType id);  //!< Helper to check to see if missing channel warning was sent
 
