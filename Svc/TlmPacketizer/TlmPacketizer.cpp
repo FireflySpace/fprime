@@ -184,7 +184,7 @@ void TlmPacketizer ::TlmRecv_handler(const FwIndexType portNum,
         return;
     }
 
-    TlmEntry& entry = this->m_channels[entryIndex];
+    const TlmEntry& entry = this->m_channels[entryIndex];
 
     // check to see if the channel is ignored. If so, just return.
     if (entry.ignored) {

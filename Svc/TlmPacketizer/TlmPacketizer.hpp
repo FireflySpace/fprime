@@ -26,6 +26,7 @@
 #include "TlmPacketizerConfig/FwTlmPacketizeOffsetTypeAliasAc.h"
 #include "TlmPacketizerConfig/TlmPacketizerCfg.hpp"
 
+#include <atomic>
 #include <limits>
 
 namespace Svc {
@@ -235,7 +236,7 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
 
     struct TlmEntry {
         bool ignored;            //!< ignored channel id
-        bool hasValue;           //!< if the entry has received a value at least once
+        mutable std::atomic<bool> hasValue;  //!< if the entry has received a value at least once
         FwSizeType channelSize;  //!< max serialized size of the channel in bytes
         FwChanIdType numPackets; //!< number of valid entries in packets[]
         //! Packets containing this channel, first numPackets are valid.
