@@ -36,12 +36,6 @@ TlmPacketizer ::TlmPacketizer(const char* const compName)
     : TlmPacketizerComponentBase(compName), m_numPackets(0), m_configured(false), m_numChannels(0) {
     // Register self as parameter delegate
     this->registerExternalParameters(this);
-    // clear missing tlm channel check
-    for (FwChanIdType entry = 0; entry < TLMPACKETIZER_MAX_MISSING_TLM_CHECK; entry++) {
-        this->m_missTlmCheck.chan[entry].checked = false;
-        this->m_missTlmCheck.chan[entry].id = 0;
-    }
-
     // clear packet buffers
     for (FwChanIdType buffer = 0; buffer < MAX_PACKETIZER_PACKETS; buffer++) {
         this->m_fillBuffers[buffer].updated = false;
