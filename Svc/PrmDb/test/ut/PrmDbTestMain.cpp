@@ -282,6 +282,22 @@ TEST(ParameterDbTest, PrmFileLoadEmptyFileName) {
     tester.runPrmFileLoadEmptyFileName();
 }
 
+TEST(ParameterDbTest, PrmFileSaveNotConfigured) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    // connect ports
+    connectPorts(impl, tester);
+
+    tester.runPrmFileSaveNotConfigured();
+}
+
 TEST(ParameterDbTest, PrmFileLoadSandboxViolation) {
     Svc::PrmDbImpl impl("PrmDbImpl");
 
