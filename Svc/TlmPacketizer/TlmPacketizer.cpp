@@ -389,7 +389,7 @@ void TlmPacketizer ::controlIn_handler(FwIndexType portNum,
     // NUM_SECTIONS is an enum constant (not a standalone constant), so isValid() accepts it.
     // The explicit bounds check prevents an out-of-bounds write to m_sectionEnabled.
     if (section.isValid() && section < TelemetrySection::NUM_SECTIONS && enabled.isValid()) {
-        Os::ScopeLock lock(this->m_sectionEnabled.lock);
+        Os::ScopeLock lock(this->m_sectionEnabled.enabledLock);
         (void)(this->m_sectionEnabled.value[static_cast<FwSizeType>(section)] = enabled);
     } else {
         this->log_WARNING_LO_SectionUnconfigurable(section, enabled);
@@ -412,7 +412,7 @@ void TlmPacketizer ::SET_LEVEL_cmdHandler(const FwOpcodeType opCode, const U32 c
         return;
     }
     {
-        Os::ScopeLock lock(this->m_groupConfigs.lock);
+        Os::ScopeLock lock(this->m_groupConfigs.configLock);
         for (FwIndexType section = 0; section < TelemetrySection::NUM_SECTIONS; section++) {
             for (FwChanIdType group = 0; group < NUM_CONFIGURABLE_TLMPACKETIZER_GROUPS; group++) {
                 this->m_groupConfigs.value[static_cast<FwSizeType>(section)][group].set_sendState(
@@ -458,7 +458,7 @@ void TlmPacketizer ::ENABLE_SECTION_cmdHandler(FwOpcodeType opCode,
         return;
     }
     {
-        Os::ScopeLock lock(this->m_sectionEnabled.lock);
+        Os::ScopeLock lock(this->m_sectionEnabled.enabledLock);
         (void)(this->m_sectionEnabled.value[section] = enable);
         this->tlmWrite_SectionEnabled(this->m_sectionEnabled.value);
     }
@@ -476,7 +476,7 @@ void TlmPacketizer ::CONFIGURE_GROUP_SEND_cmdHandler(FwOpcodeType opCode,
         return;
     }
     {
-        Os::ScopeLock lock(this->m_groupConfigs.lock);
+        Os::ScopeLock lock(this->m_groupConfigs.configLock);
         this->m_groupConfigs.value[section][tlmGroup].set_sendState(sendState);
         this->tlmWrite_GroupConfigs(this->m_groupConfigs.value);
     }
@@ -562,7 +562,7 @@ void TlmPacketizer::configureSectionGroupRate(
     FW_ASSERT(section >= 0 and section < TelemetrySection::NUM_SECTIONS);
     FW_ASSERT(tlmGroup <= MAX_CONFIGURABLE_TLMPACKETIZER_GROUP);
 
-    Os::ScopeLock lock(this->m_groupConfigs.lock);
+    Os::ScopeLock lock(this->m_groupConfigs.configLock);
     this->m_groupConfigs.value[section][tlmGroup].set_rates(Svc::RateConfig(rateLogic, minDelta, maxDelta));
     this->tlmWrite_GroupConfigs(this->m_groupConfigs.value);
 }
@@ -591,7 +591,7 @@ Fw::CmdResponse TlmPacketizer::toCmdResponse(PacketStatus status) {
 }
 
 Svc::TlmSendConfig TlmPacketizer::effectiveConfig(FwIndexType section, FwChanIdType pkt) const {
-    Os::ScopeLock lock(this->m_groupConfigs.lock);
+    Os::ScopeLock lock(this->m_groupConfigs.configLock);
     const FwSizeType sectionIndex = static_cast<FwSizeType>(section);
     // Start from the group policy, then copy in the fields the packet overrides
     Svc::TlmSendConfig effective = this->m_groupConfigs.value[sectionIndex][this->m_fillBuffers[pkt].level];
@@ -621,7 +621,7 @@ bool TlmPacketizer::sendAllowed(const Svc::TlmSendState& sendState, FwIndexType 
         case Svc::TlmSendState::SEND_WHEN_SECTION_ENABLED:
         case Svc::TlmSendState::INHERIT_FROM_PARENT:
         {
-            Os::ScopeLock lock(this->m_sectionEnabled.lock);
+            Os::ScopeLock lock(this->m_sectionEnabled.enabledLock);
             return this->m_sectionEnabled.value[static_cast<FwSizeType>(section)] == Fw::Enabled::ENABLED;
         }
         default:
@@ -798,7 +798,7 @@ Fw::Success TlmPacketizer::mirrorOverride(const Svc::TelemetrySection& section, 
 }
 
 void TlmPacketizer::missingChannel(FwChanIdType id) {
-    Os::ScopeLock lock(this->m_missTlmCheck.lock);
+    Os::ScopeLock lock(this->m_missTlmCheck.missLock);
     // search to see if missing channel has already been sent
     for (FwChanIdType slot = 0; slot < TLMPACKETIZER_MAX_MISSING_TLM_CHECK; slot++) {
         // if it's been checked, return
@@ -828,7 +828,7 @@ Fw::SerializeStatus TlmPacketizer::deserializeParam(const FwPrmIdType base_id,
                     status = Fw::FW_DESERIALIZE_SIZE_MISMATCH;
                 }
                 if (status == Fw::FW_SERIALIZE_OK) {
-                    Os::ScopeLock lock(this->m_sectionEnabled.lock);
+                    Os::ScopeLock lock(this->m_sectionEnabled.enabledLock);
                     this->m_sectionEnabled.value = loaded;
                 }
                 return status;
@@ -840,7 +840,7 @@ Fw::SerializeStatus TlmPacketizer::deserializeParam(const FwPrmIdType base_id,
                     status = Fw::FW_DESERIALIZE_SIZE_MISMATCH;
                 }
                 if (status == Fw::FW_SERIALIZE_OK) {
-                    Os::ScopeLock lock(this->m_groupConfigs.lock);
+                    Os::ScopeLock lock(this->m_groupConfigs.configLock);
                     this->m_groupConfigs.value = loaded;
                 }
                 return status;
@@ -857,11 +857,11 @@ Fw::SerializeStatus TlmPacketizer::serializeParam(const FwPrmIdType base_id,
                                                   Fw::SerialBufferBase& buff) const {
     switch (local_id) {
         case PARAMID_SECTION_ENABLED: {
-            Os::ScopeLock lock(this->m_sectionEnabled.lock);
+            Os::ScopeLock lock(this->m_sectionEnabled.enabledLock);
             return buff.serializeFrom(this->m_sectionEnabled.value);
         }
         case PARAMID_SECTION_CONFIGS: {
-            Os::ScopeLock lock(this->m_groupConfigs.lock);
+            Os::ScopeLock lock(this->m_groupConfigs.configLock);
             return buff.serializeFrom(this->m_groupConfigs.value);
         }
         default:

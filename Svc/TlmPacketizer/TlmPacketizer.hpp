@@ -251,19 +251,19 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
     };
 
     struct MissingTlmChecks {
-        Os::Mutex lock;
+        Os::Mutex missLock;
         MissingTlmChan chan[TLMPACKETIZER_MAX_MISSING_TLM_CHECK];
     } m_missTlmCheck{};
 
     void missingChannel(FwChanIdType id);  //!< Helper to check to see if missing channel warning was sent
 
     struct SectionEnabled {
-        mutable Os::Mutex lock;
+        mutable Os::Mutex enabledLock;
         TlmPacketizer_SectionEnabled value;
     } m_sectionEnabled{};
 
     struct GroupConfigs {
-        mutable Os::Mutex lock;
+        mutable Os::Mutex configLock;
         TlmPacketizer_SectionConfigs value;
     } m_groupConfigs{};
 
