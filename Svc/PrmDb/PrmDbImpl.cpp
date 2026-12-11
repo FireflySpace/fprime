@@ -129,7 +129,7 @@ PrmDbImpl::PrmLoadStatus PrmDbImpl::loadSafeDefaults(const U8* const data, const
         }
 
         if (pos + sizeof(U32) > len) {
-            this->log_WARNING_HI_PrmFileReadError(PrmReadError::RECORD_SIZE, static_cast<I32>(recordNum),
+            this->log_WARNING_HI_PrmFileReadError(PrmReadError::RECORD_SIZE_SIZE, static_cast<I32>(recordNum),
                                                   static_cast<I32>(len - pos));
             status = PrmLoadStatus::ERROR;
             break;
@@ -150,7 +150,7 @@ PrmDbImpl::PrmLoadStatus PrmDbImpl::loadSafeDefaults(const U8* const data, const
             break;
         }
         if (pos + recordSize > len) {
-            this->log_WARNING_HI_PrmFileReadError(PrmReadError::PARAMETER_VALUE, static_cast<I32>(recordNum),
+            this->log_WARNING_HI_PrmFileReadError(PrmReadError::PARAMETER_VALUE_SIZE, static_cast<I32>(recordNum),
                                                   static_cast<I32>(len - pos));
             status = PrmLoadStatus::ERROR;
             break;

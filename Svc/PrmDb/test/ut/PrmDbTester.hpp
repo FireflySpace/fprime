@@ -40,6 +40,10 @@ class PrmDbTester : public PrmDbGTestBase {
     void runSafeDefaultsMissingOnlyOnGoodLoad();
     void runSafeDefaultsEmptyBlobNoOp();
     void runSafeDefaultsParseError();
+    void runSafeDefaultsTruncatedRecordSize();
+    void runSafeDefaultsRecordSizeTooSmall();
+    void runSafeDefaultsRecordSizeTooLarge();
+    void runSafeDefaultsTruncatedRecord();
     void runSafeDefaultsBadCrc();
     void runSafeDefaultsNoSlots();
     void runSafeDefaultsBadImageKeepsGoodLoad();
@@ -52,6 +56,7 @@ class PrmDbTester : public PrmDbGTestBase {
     void saveActiveToImage(U8* imgOut, FwSizeType& imgLen);
     void setImageCrc(U8* img, FwSizeType imgLen);
     void buildSafeImage(U8* imgOut, FwSizeType& imgLen);
+    void loadSafeImageWithTail(const U8* tail, FwSizeType tailLen);
     void failStartupLoadWithStaleValue();
     void goodStartupLoad();
     void expectOnlyStaleValue();

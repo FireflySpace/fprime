@@ -5,17 +5,12 @@
  *      Author: tcanham
  */
 
-#include <Fw/Obj/SimpleObjRegistry.hpp>
 #include <Svc/PrmDb/PrmDbImpl.hpp>
 #include <Svc/PrmDb/test/ut/PrmDbTester.hpp>
 
 #include <gtest/gtest.h>
 
 #include <Fw/Test/UnitTest.hpp>
-
-#if FW_OBJECT_REGISTRATION == 1
-static Fw::SimpleObjRegistry simpleReg;
-#endif
 
 void connectPorts(Svc::PrmDbImpl& impl, Svc::PrmDbTester& tester) {
     // command ports
@@ -34,8 +29,6 @@ void connectPorts(Svc::PrmDbImpl& impl, Svc::PrmDbTester& tester) {
 #if FW_PORT_TRACING
     // Fw::PortBase::setTrace(true);
 #endif
-
-    // simpleReg.dump();
 }
 
 TEST(ParameterDbTest, NominalPopulateTest) {
@@ -381,6 +374,70 @@ TEST(ParameterDbTest, SafeDefaultsParseError) {
     connectPorts(impl, tester);
 
     tester.runSafeDefaultsParseError();
+}
+
+TEST(ParameterDbTest, SafeDefaultsTruncatedRecordSize) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsTruncatedRecordSize();
+}
+
+TEST(ParameterDbTest, SafeDefaultsRecordSizeTooSmall) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsRecordSizeTooSmall();
+}
+
+TEST(ParameterDbTest, SafeDefaultsRecordSizeTooLarge) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsRecordSizeTooLarge();
+}
+
+TEST(ParameterDbTest, SafeDefaultsTruncatedRecord) {
+    Svc::PrmDbImpl impl("PrmDbImpl");
+
+    impl.init(10, 0);
+    impl.configure("/prm/TestFile.prm");
+    impl.configureSandbox("/prm");
+
+    Svc::PrmDbTester tester(impl);
+
+    tester.init();
+
+    connectPorts(impl, tester);
+
+    tester.runSafeDefaultsTruncatedRecord();
 }
 
 TEST(ParameterDbTest, SafeDefaultsBadCrc) {

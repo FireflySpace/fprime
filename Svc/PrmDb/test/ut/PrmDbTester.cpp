@@ -1723,19 +1723,77 @@ void PrmDbTester::runSafeDefaultsBadCrc() {
     this->expectOnlyStaleValue();
 }
 
-void PrmDbTester::runSafeDefaultsParseError() {
+void PrmDbTester::loadSafeImageWithTail(const U8* tail, FwSizeType tailLen) {
     U8 img[PRMDB_IMPL_TESTER_MAX_READ_BUFFER];
     FwSizeType imgLen = 0;
     this->buildSafeImage(img, imgLen);
-    ASSERT_LT(imgLen, static_cast<FwSizeType>(sizeof(img)));
-    img[imgLen++] = 0x00;
+    ASSERT_LE(imgLen + tailLen, static_cast<FwSizeType>(sizeof(img)));
+    std::memcpy(&img[imgLen], tail, tailLen);
+    imgLen += tailLen;
     this->setImageCrc(img, imgLen);
     this->failStartupLoadWithStaleValue();
 
     EXPECT_EQ(PrmDbImpl::ERROR, this->m_impl.loadSafeDefaults(img, imgLen));
+}
+
+void PrmDbTester::runSafeDefaultsParseError() {
+    const U8 tail[] = {0x00};
+    this->loadSafeImageWithTail(tail, sizeof(tail));
 
     ASSERT_EVENTS_PrmFileReadError_SIZE(1);
     ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::DELIMITER_VALUE, 2, 0x00);
+    this->expectOnlyStaleValue();
+}
+
+void PrmDbTester::runSafeDefaultsTruncatedRecordSize() {
+    const U8 tail[] = {static_cast<U8>(PRMDB_ENTRY_DELIMITER), 0x00, 0x00};
+    this->loadSafeImageWithTail(tail, sizeof(tail));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::RECORD_SIZE_SIZE, 2, 2);
+    this->expectOnlyStaleValue();
+}
+
+void PrmDbTester::runSafeDefaultsRecordSizeTooSmall() {
+    const U32 recordSize = static_cast<U32>(sizeof(FwPrmIdType) - 1);
+    U8 tail[sizeof(U8) + sizeof(U32)];
+    Fw::ExternalSerializeBuffer buff(tail, sizeof(tail));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(static_cast<U8>(PRMDB_ENTRY_DELIMITER)));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(recordSize));
+    this->loadSafeImageWithTail(tail, sizeof(tail));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::RECORD_SIZE_VALUE, 2, static_cast<I32>(recordSize));
+    this->expectOnlyStaleValue();
+}
+
+void PrmDbTester::runSafeDefaultsRecordSizeTooLarge() {
+    const U32 recordSize = static_cast<U32>(FW_PARAM_BUFFER_MAX_SIZE + sizeof(FwPrmIdType) + 1);
+    U8 tail[sizeof(U8) + sizeof(U32)];
+    Fw::ExternalSerializeBuffer buff(tail, sizeof(tail));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(static_cast<U8>(PRMDB_ENTRY_DELIMITER)));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(recordSize));
+    this->loadSafeImageWithTail(tail, sizeof(tail));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::RECORD_SIZE_VALUE, 2, static_cast<I32>(recordSize));
+    this->expectOnlyStaleValue();
+}
+
+void PrmDbTester::runSafeDefaultsTruncatedRecord() {
+    U8 tail[sizeof(U8) + sizeof(U32) + sizeof(FwPrmIdType)];
+    Fw::ExternalSerializeBuffer buff(tail, sizeof(tail));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(static_cast<U8>(PRMDB_ENTRY_DELIMITER)));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(static_cast<U32>(sizeof(FwPrmIdType) + sizeof(U32))));
+    ASSERT_EQ(Fw::FW_SERIALIZE_OK, buff.serializeFrom(static_cast<FwPrmIdType>(0x3000)));
+    this->loadSafeImageWithTail(tail, sizeof(tail));
+
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError_SIZE(1);
+    ASSERT_EVENTS_PrmFileReadError(0, PrmReadError::PARAMETER_VALUE_SIZE, 2, static_cast<I32>(sizeof(FwPrmIdType)));
     this->expectOnlyStaleValue();
 }
 
