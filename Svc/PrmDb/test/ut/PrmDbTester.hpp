@@ -36,10 +36,30 @@ class PrmDbTester : public PrmDbGTestBase {
     void runPrmFileLoadSandboxViolation();
     void runShorterSaveDoesNotCorrupt();
 
+    void runSafeDefaultsWholesaleOnFailedLoad();
+    void runSafeDefaultsMissingOnlyOnGoodLoad();
+    void runSafeDefaultsEmptyBlobNoOp();
+    void runSafeDefaultsParseError();
+    void runSafeDefaultsTruncatedRecordSize();
+    void runSafeDefaultsRecordSizeTooSmall();
+    void runSafeDefaultsRecordSizeTooLarge();
+    void runSafeDefaultsTruncatedRecord();
+    void runSafeDefaultsBadCrc();
+    void runSafeDefaultsNoSlots();
+    void runSafeDefaultsBadImageKeepsGoodLoad();
+
     void runRefPrmFile();
 
   private:
     bool dbEqual();
+    // Serialize the active DB to an in-memory .dat image via PRM_SAVE_FILE.
+    void saveActiveToImage(U8* imgOut, FwSizeType& imgLen);
+    void setImageCrc(U8* img, FwSizeType imgLen);
+    void buildSafeImage(U8* imgOut, FwSizeType& imgLen);
+    void loadSafeImageWithTail(const U8* tail, FwSizeType tailLen);
+    void failStartupLoadWithStaleValue();
+    void goodStartupLoad();
+    void expectOnlyStaleValue();
 
     //! Handler for from_pingOut
     //!

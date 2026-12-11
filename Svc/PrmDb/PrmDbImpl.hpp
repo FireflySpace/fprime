@@ -67,12 +67,21 @@ class PrmDbImpl final : public PrmDbComponentBase {
     //!  \param directory directory that all parameter file accesses are restricted to.
     void configureSandbox(const char* directory);
 
+    // Enum to return status of parameter file load
+    enum PrmLoadStatus {
+        SUCCESS,  //!< File load successful
+        ERROR,    //!< File load error
+    };
+
     //!  \brief PrmDb file read function
     //!
     //!  The readFile function reads the set of parameters from the file passed in to
     //!  the constructor.
     //!
-    void readParamFile();  // NOTE: Assumed to run at initialization time. No guard of data structure.
+    PrmLoadStatus readParamFile();  // NOTE: Assumed to run at initialization time. No guard of data structure.
+
+    //! Seed ACTIVE from a .dat image: backfill after a good readParamFile(), replace otherwise.
+    PrmLoadStatus loadSafeDefaults(const U8* const data, const FwSizeType len);
 
     //!  \brief PrmDb destructor
     //!
@@ -86,18 +95,13 @@ class PrmDbImpl final : public PrmDbComponentBase {
         MAX_PARAM_UPDATE_TYPES
     };
 
-    // Enum to return status of parameter file load
-    enum PrmLoadStatus {
-        SUCCESS,  //!< File load successful
-        ERROR,    //!< File load error
-    };
-
   protected:
   private:
     Fw::String m_fileName;    //!< filename for parameter storage
     Fw::String m_sandboxDir;  //!< directory restriction for all file access (empty = all opens rejected)
 
     PrmDbFileLoadState m_state;  // Current file load state of the parameter database
+    bool m_startupFileLoaded;    //!< Whether the last readParamFile() succeeded
 
     // Pointers to the active and staging databases
     // These point to the actual storage arrays below
