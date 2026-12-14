@@ -26,6 +26,7 @@
 #include "TlmPacketizerConfig/FwTlmPacketizeOffsetTypeAliasAc.h"
 #include "TlmPacketizerConfig/TlmPacketizerCfg.hpp"
 
+#include <atomic>
 #include <limits>
 
 namespace Svc {
@@ -235,7 +236,7 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
 
     struct TlmEntry {
         bool ignored;            //!< ignored channel id
-        bool hasValue;           //!< if the entry has received a value at least once
+        mutable std::atomic<bool> hasValue;  //!< if the entry has received a value at least once
         FwSizeType channelSize;  //!< max serialized size of the channel in bytes
         FwChanIdType numPackets; //!< number of valid entries in packets[]
         //! Packets containing this channel, first numPackets are valid.
@@ -247,13 +248,24 @@ class TlmPacketizer final : public TlmPacketizerComponentBase, public Fw::ParamE
     struct MissingTlmChan {
         FwChanIdType id;
         bool checked;
-    } m_missTlmCheck[TLMPACKETIZER_MAX_MISSING_TLM_CHECK];
+    };
+
+    struct MissingTlmChecks {
+        Os::Mutex missLock;
+        MissingTlmChan chan[TLMPACKETIZER_MAX_MISSING_TLM_CHECK];
+    } m_missTlmCheck{};
 
     void missingChannel(FwChanIdType id);  //!< Helper to check to see if missing channel warning was sent
 
-    TlmPacketizer_SectionEnabled m_sectionEnabled{};
+    struct SectionEnabled {
+        mutable Os::Mutex enabledLock;
+        TlmPacketizer_SectionEnabled value;
+    } m_sectionEnabled{};
 
-    TlmPacketizer_SectionConfigs m_groupConfigs{};
+    struct GroupConfigs {
+        mutable Os::Mutex configLock;
+        TlmPacketizer_SectionConfigs value;
+    } m_groupConfigs{};
 
     //! Per-packet overrides; GROUP_DEFAULT entries carry no policy of their own
     TlmPacketizer_SectionPacketOverrides m_packetOverrides{};

@@ -2279,7 +2279,7 @@ void TlmPacketizerTester ::perPacketCommandsTest() {
 void TlmPacketizerTester ::getPacketConfigTest() {
     this->stockConfiguration();
     this->component.setPacketList(packetList, ignore, 2);
-    const Svc::TlmSendConfig group = this->component.m_groupConfigs[0][1];  // packet id 4 is level 1
+    const Svc::TlmSendConfig group = this->component.m_groupConfigs.value[0][1];  // packet id 4 is level 1
 
     // No override: GROUP_DEFAULT and the effective config is the group's
     this->sendCmd_GET_PACKET_CONFIG(0, 20, Svc::TelemetrySection::REALTIME, 4);
@@ -2623,7 +2623,7 @@ void TlmPacketizerTester ::configInMalformedReloadTest() {
 
 void TlmPacketizerTester ::staleParameterShapeTest() {
     this->stockConfiguration();
-    const Svc::TlmPacketizer_SectionConfigs before = this->component.m_groupConfigs;
+    const Svc::TlmPacketizer_SectionConfigs before = this->component.m_groupConfigs.value;
 
     // A stored value longer than the current serialized shape (e.g. saved by a previous FSW load) is rejected
     Fw::ParamBuffer stale;
@@ -2632,14 +2632,14 @@ void TlmPacketizerTester ::staleParameterShapeTest() {
     ASSERT_EQ(
         Fw::FW_DESERIALIZE_SIZE_MISMATCH,
         this->component.deserializeParam(0, TlmPacketizer::PARAMID_SECTION_CONFIGS, Fw::ParamValid::VALID, stale));
-    ASSERT_EQ(before, this->component.m_groupConfigs);
+    ASSERT_EQ(before, this->component.m_groupConfigs.value);
 
     // A stored value shorter than the current shape is rejected by deserialization itself
     Fw::ParamBuffer truncated;
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, truncated.serializeFrom(static_cast<U8>(0)));
     ASSERT_NE(Fw::FW_SERIALIZE_OK, this->component.deserializeParam(0, TlmPacketizer::PARAMID_SECTION_CONFIGS,
                                                                     Fw::ParamValid::VALID, truncated));
-    ASSERT_EQ(before, this->component.m_groupConfigs);
+    ASSERT_EQ(before, this->component.m_groupConfigs.value);
 
     // A value of the current shape loads
     Fw::ParamBuffer current;
@@ -2648,17 +2648,17 @@ void TlmPacketizerTester ::staleParameterShapeTest() {
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, current.serializeFrom(silenced));
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, this->component.deserializeParam(0, TlmPacketizer::PARAMID_SECTION_CONFIGS,
                                                                     Fw::ParamValid::VALID, current));
-    ASSERT_EQ(silenced, this->component.m_groupConfigs);
+    ASSERT_EQ(silenced, this->component.m_groupConfigs.value);
 
     // SECTION_ENABLED is guarded the same way
-    const Svc::TlmPacketizer_SectionEnabled enabledBefore = this->component.m_sectionEnabled;
+    const Svc::TlmPacketizer_SectionEnabled enabledBefore = this->component.m_sectionEnabled.value;
     Fw::ParamBuffer staleEnabled;
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, staleEnabled.serializeFrom(enabledBefore));
     ASSERT_EQ(Fw::FW_SERIALIZE_OK, staleEnabled.serializeFrom(static_cast<U8>(0)));
     ASSERT_EQ(Fw::FW_DESERIALIZE_SIZE_MISMATCH,
               this->component.deserializeParam(0, TlmPacketizer::PARAMID_SECTION_ENABLED, Fw::ParamValid::VALID,
                                                staleEnabled));
-    ASSERT_EQ(enabledBefore, this->component.m_sectionEnabled);
+    ASSERT_EQ(enabledBefore, this->component.m_sectionEnabled.value);
 }
 
 void TlmPacketizerTester ::groupSendCommandTest() {
@@ -2670,7 +2670,7 @@ void TlmPacketizerTester ::groupSendCommandTest() {
     this->component.doDispatch();
     ASSERT_CMD_RESPONSE_SIZE(1);
     ASSERT_CMD_RESPONSE(0, TlmPacketizer::OPCODE_CONFIGURE_GROUP_SEND, 10, Fw::CmdResponse::OK);
-    ASSERT_EQ(Svc::TlmSendState::SEND_ALWAYS, this->component.m_groupConfigs[0][1].get_sendState());
+    ASSERT_EQ(Svc::TlmSendState::SEND_ALWAYS, this->component.m_groupConfigs.value[0][1].get_sendState());
     ASSERT_EVENTS_GroupSendStateSet_SIZE(1);
     ASSERT_EVENTS_GroupSendStateSet(0, static_cast<TelemetrySection::T>(0), 1, Svc::TlmSendState::SEND_ALWAYS);
     ASSERT_TLM_GroupConfigs_SIZE(1);
@@ -2684,7 +2684,7 @@ void TlmPacketizerTester ::groupSendCommandTest() {
     ASSERT_CMD_RESPONSE(0, TlmPacketizer::OPCODE_CONFIGURE_GROUP_SEND, 11, Fw::CmdResponse::VALIDATION_ERROR);
     ASSERT_EVENTS_SIZE(0);
     ASSERT_TLM_SIZE(0);
-    ASSERT_EQ(Svc::TlmSendState::SEND_ALWAYS, this->component.m_groupConfigs[0][1].get_sendState());
+    ASSERT_EQ(Svc::TlmSendState::SEND_ALWAYS, this->component.m_groupConfigs.value[0][1].get_sendState());
 }
 
 void TlmPacketizerTester ::connectPorts() {
