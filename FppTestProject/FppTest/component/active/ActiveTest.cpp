@@ -17,6 +17,24 @@ ActiveTest ::ActiveTest(const char* const compName) : ActiveTestComponentBase(co
 
 ActiveTest ::~ActiveTest() {}
 
+// ----------------------------------------------------------------------
+// UT instrumentation: parameterUpdated() call recording
+// ----------------------------------------------------------------------
+
+void ActiveTest ::parameterUpdated(FwPrmIdType id) {
+    ActiveTestComponentBase::parameterUpdated(id);
+    this->m_paramUpdateCounts[id]++;
+}
+
+U32 ActiveTest ::paramUpdateCount(FwPrmIdType id) const {
+    const auto it = this->m_paramUpdateCounts.find(id);
+    return (it == this->m_paramUpdateCounts.end()) ? 0 : it->second;
+}
+
+void ActiveTest ::clearParamUpdates() {
+    this->m_paramUpdateCounts.clear();
+}
+
 #define TestComponentName ActiveTest
 #include "FppTest/component/common/typed.cpp"
 #include "FppTest/component/common/typed_async.cpp"

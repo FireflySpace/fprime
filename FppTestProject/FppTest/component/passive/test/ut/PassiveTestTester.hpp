@@ -54,6 +54,7 @@ class PassiveTestTester : public PassiveTestGTestBase {
     TLM_TEST_DECLS
 
     void testParam();
+    void testParamReloadChangeDetection();
     PARAM_CMD_TEST_DECLS
 
     void testExternalParam();

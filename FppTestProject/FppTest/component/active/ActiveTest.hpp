@@ -10,6 +10,8 @@
 #include "FppTest/component/active/ActiveTestComponentAc.hpp"
 #include "FppTest/component/types/FormalParamTypes.hpp"
 
+#include <map>  // UT-only: records parameterUpdated() calls (see below)
+
 class ActiveTest : public ActiveTestComponentBase {
   public:
     // ----------------------------------------------------------------------
@@ -23,7 +25,24 @@ class ActiveTest : public ActiveTestComponentBase {
     //! Destroy ActiveTest object
     ~ActiveTest();
 
+    // ----------------------------------------------------------------------
+    // UT instrumentation: observe parameterUpdated() to verify that a no-op
+    // loadParameters() reload does not re-notify unchanged parameters.
+    // ----------------------------------------------------------------------
+
+    //! Record each parameterUpdated() call, keyed by local parameter id
+    void parameterUpdated(FwPrmIdType id) override;
+
+    //! Number of parameterUpdated() calls seen for a local parameter id
+    U32 paramUpdateCount(FwPrmIdType id) const;
+
+    //! Clear the recorded parameterUpdated() call counts
+    void clearParamUpdates();
+
   private:
+    //! parameterUpdated() call counts, keyed by local parameter id (UT only)
+    std::map<FwPrmIdType, U32> m_paramUpdateCounts;
+
 #define HAS_ASYNC
 #include "FppTest/component/common/typed.hpp"
 #include "FppTest/component/common/typed_async.hpp"
