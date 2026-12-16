@@ -61,6 +61,58 @@ void Tester ::testParam() {
     }
 }
 
+void Tester ::testParamReloadChangeDetection() {
+    // Verifies that loadParameters() only notifies parameterUpdated() for
+    // parameters whose value actually changed. A global RELOAD_PARAMETERS (which
+    // calls loadParameters() on every component) must not re-notify a component
+    // whose parameters are unchanged, and a single changed field of a struct
+    // parameter must still be caught.
+    ASSERT_TRUE(component.isConnected_prmGetOut_OutputPort(0));
+    this->setPrmValid(Fw::ParamValid::VALID);
+
+    // Establish a known baseline value for every parameter, then load it in.
+    boolPrm.args.val = true;
+    u32Prm.args.val = 7;
+    structPrm.args.val = FormalParamStruct();  // deterministic default-constructed
+    component.loadParameters();
+
+    // (a) Reload with IDENTICAL values -> no parameter is re-notified.
+    component.clearParamUpdates();
+    component.loadParameters();
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMU32), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRING), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMENUM), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 0u);
+
+    // (b) Change exactly one scalar parameter -> only that one is notified.
+    component.clearParamUpdates();
+    u32Prm.args.val = 99;
+    component.loadParameters();
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMU32), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRING), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMENUM), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 0u);
+
+    // (c) Change exactly one FIELD of the struct parameter (x), leaving y/z/z0
+    //     untouched -> the struct parameter is notified (generated operator!=
+    //     must detect a single-field difference), and nothing else is.
+    component.clearParamUpdates();
+    FormalParamStruct changed = structPrm.args.val;
+    changed.set(changed.get_x() + 1, changed.get_y(), changed.get_z(), changed.get_z0());
+    structPrm.args.val = changed;
+    component.loadParameters();
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMU32), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRING), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMENUM), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
+}
+
 void Tester ::testParamCommand(FwIndexType portNum, FppTest::Types::BoolParam& data) {
     Fw::CmdArgBuffer buf;
 

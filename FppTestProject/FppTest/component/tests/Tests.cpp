@@ -93,6 +93,14 @@ TEST(ComponentParameterTest, ParameterTest) {
     tester.testParam();
 }
 
+// A no-op loadParameters() reload must not re-notify unchanged parameters, and a
+// single changed struct field must still be detected.
+TEST(ComponentParameterTest, ParameterReloadChangeDetectionTest) {
+    Tester tester;
+
+    tester.testParamReloadChangeDetection();
+}
+
 // Parameter tests
 using ParamCommandTestImplementations = ::testing::Types<FppTest::Types::BoolParam,
                                                          FppTest::Types::U32Param,

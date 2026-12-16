@@ -18,6 +18,24 @@ QueuedTest ::QueuedTest(const char* const compName) : QueuedTestComponentBase(co
 QueuedTest ::~QueuedTest() {}
 
 // ----------------------------------------------------------------------
+// UT instrumentation: parameterUpdated() call recording
+// ----------------------------------------------------------------------
+
+void QueuedTest ::parameterUpdated(FwPrmIdType id) {
+    QueuedTestComponentBase::parameterUpdated(id);
+    this->m_paramUpdateCounts[id]++;
+}
+
+U32 QueuedTest ::paramUpdateCount(FwPrmIdType id) const {
+    const auto it = this->m_paramUpdateCounts.find(id);
+    return (it == this->m_paramUpdateCounts.end()) ? 0 : it->second;
+}
+
+void QueuedTest ::clearParamUpdates() {
+    this->m_paramUpdateCounts.clear();
+}
+
+// ----------------------------------------------------------------------
 // Handler implementations for user-defined typed input ports
 // ----------------------------------------------------------------------
 
