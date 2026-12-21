@@ -124,6 +124,41 @@ void Tester ::testParamReloadChangeDetection() {
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
 }
 
+void Tester ::testParamValidityTransitionNotifies() {
+    // A reload that changes only a parameter's VALIDITY -- with a byte-identical
+    // value -- must still notify (the gate's `validity != previous` branch).
+    //
+    // Literal VALID->INVALID is not a notify path here: parameterLoaded() asserts
+    // VALID||DEFAULT, and under the prmdb-load-safe-defaults load semantics
+    // loadParameters() never drives a parameter VALID->INVALID (that only arises
+    // from a deserialize failure). The notifiable equal-bytes validity transition
+    // is DEFAULT->VALID, exercised here on ParamString (which has a default). A
+    // per-parameter INVALID injection keeps the no-default parameters VALID so
+    // they never reach the UNINIT state that parameterLoaded() would assert on.
+    ASSERT_TRUE(component.isConnected_prmGetOut_OutputPort(0));
+    this->setPrmValid(Fw::ParamValid::VALID);
+
+    // Load 1: the DB reports every parameter VALID except ParamString, which it
+    // reports absent -> ParamString settles to DEFAULT (holding its default
+    // value); every other parameter is VALID.
+    this->m_forceInvalidLocalId = component.PARAMID_PARAMSTRING;
+    component.loadParameters();
+    Fw::ParamValid valid;
+    (void)component.paramGet_ParamString(valid);
+    ASSERT_EQ(valid, Fw::ParamValid::DEFAULT);
+
+    // Load 2: ParamString now reports VALID with a byte-identical value, so it
+    // transitions DEFAULT -> VALID with no value change -- and must still notify.
+    stringPrm.args.val = component.paramGet_ParamString(valid);  // == current default
+    this->m_forceInvalidLocalId = static_cast<FwPrmIdType>(-1);  // clear the override
+    component.clearParamUpdates();
+    component.loadParameters();
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRING), 1u);
+    // A parameter whose value and validity are both unchanged is not re-notified.
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMU32), 0u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 0u);
+}
+
 void Tester ::testParamCommand(FwIndexType portNum, FppTest::Types::BoolParam& data) {
     Fw::CmdArgBuffer buf;
 

@@ -101,6 +101,14 @@ TEST(ComponentParameterTest, ParameterReloadChangeDetectionTest) {
     tester.testParamReloadChangeDetection();
 }
 
+// A reload that changes only a parameter's validity (equal value bytes) must
+// still notify.
+TEST(ComponentParameterTest, ParameterValidityTransitionTest) {
+    Tester tester;
+
+    tester.testParamValidityTransitionNotifies();
+}
+
 // Parameter tests
 using ParamCommandTestImplementations = ::testing::Types<FppTest::Types::BoolParam,
                                                          FppTest::Types::U32Param,
