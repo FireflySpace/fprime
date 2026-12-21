@@ -57,6 +57,8 @@ class ActiveTestTester : public ActiveTestGTestBase {
     TLM_TEST_DECLS
 
     void testParam();
+    void testParamReloadChangeDetection();
+    void testParamValidityTransitionNotifies();
     PARAM_CMD_TEST_DECLS
 
     void testExternalParam();
@@ -165,6 +167,10 @@ class ActiveTestTester : public ActiveTestGTestBase {
     FppTest::Types::ArrayParam arrayPrm;
     FppTest::Types::StructParam structPrm;
     Fw::ParamValid prmValid;
+
+    // UT hook: local parameter id that from_to_prmGetIn should report as INVALID
+    // (DB-absent); (FwPrmIdType)-1 (the default) disables the override.
+    FwPrmIdType m_forceInvalidLocalId = static_cast<FwPrmIdType>(-1);
 
     Fw::Time time;
 

@@ -47,6 +47,11 @@ Fw::ParamValid ActiveTestTester ::from_to_prmGetIn_handler(const FwIndexType por
     FW_ASSERT(id >= id_base);
 
     const FwPrmIdType localId = id - id_base;
+    // UT hook: force a specific parameter to report DB-absent (INVALID), so a
+    // test can drive it to DEFAULT while the other parameters stay VALID.
+    if (localId == this->m_forceInvalidLocalId) {
+        return Fw::ParamValid::INVALID;
+    }
     switch (localId) {
         case ActiveTestComponentBase::PARAMID_PARAMBOOL:
         case ActiveTestComponentBase::PARAMID_PARAMBOOLEXTERNAL:

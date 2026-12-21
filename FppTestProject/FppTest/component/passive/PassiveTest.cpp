@@ -15,6 +15,24 @@ PassiveTest ::PassiveTest(const char* const compName) : PassiveTestComponentBase
 
 PassiveTest ::~PassiveTest() {}
 
+// ----------------------------------------------------------------------
+// UT instrumentation: parameterUpdated() call recording
+// ----------------------------------------------------------------------
+
+void PassiveTest ::parameterUpdated(FwPrmIdType id) {
+    PassiveTestComponentBase::parameterUpdated(id);
+    this->m_paramUpdateCounts[id]++;
+}
+
+U32 PassiveTest ::paramUpdateCount(FwPrmIdType id) const {
+    const auto it = this->m_paramUpdateCounts.find(id);
+    return (it == this->m_paramUpdateCounts.end()) ? 0 : it->second;
+}
+
+void PassiveTest ::clearParamUpdates() {
+    this->m_paramUpdateCounts.clear();
+}
+
 #define TestComponentName PassiveTest
 #include "FppTest/component/common/typed.cpp"
 
