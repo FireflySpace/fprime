@@ -70,13 +70,24 @@ void Tester ::testParamReloadChangeDetection() {
     ASSERT_TRUE(component.isConnected_prmGetOut_OutputPort(0));
     this->setPrmValid(Fw::ParamValid::VALID);
 
-    // Establish a known baseline value for every parameter, then load it in.
+    // Known baseline values for every parameter.
     boolPrm.args.val = true;
     u32Prm.args.val = 7;
     structPrm.args.val = FormalParamStruct();  // deterministic default-constructed
-    component.loadParameters();
 
-    // (a) Reload with IDENTICAL values -> no parameter is re-notified.
+    // (a) First/baseline load: every parameter starts UNINIT, so the first
+    //     loadParameters() must notify all of them (UNINIT semantics),
+    //     independent of their values.
+    component.clearParamUpdates();
+    component.loadParameters();
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMU32), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRING), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMENUM), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 1u);
+    ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 1u);
+
+    // (b) Reload with IDENTICAL values -> no parameter is re-notified.
     component.clearParamUpdates();
     component.loadParameters();
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMBOOL), 0u);
@@ -86,7 +97,7 @@ void Tester ::testParamReloadChangeDetection() {
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 0u);
 
-    // (b) Change exactly one scalar parameter -> only that one is notified.
+    // (c) Change exactly one scalar parameter -> only that one is notified.
     component.clearParamUpdates();
     u32Prm.args.val = 99;
     component.loadParameters();
@@ -97,7 +108,7 @@ void Tester ::testParamReloadChangeDetection() {
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMARRAY), 0u);
     ASSERT_EQ(component.paramUpdateCount(component.PARAMID_PARAMSTRUCT), 0u);
 
-    // (c) Change exactly one FIELD of the struct parameter (x), leaving y/z/z0
+    // (d) Change exactly one FIELD of the struct parameter (x), leaving y/z/z0
     //     untouched -> the struct parameter is notified (generated operator!=
     //     must detect a single-field difference), and nothing else is.
     component.clearParamUpdates();
