@@ -1146,6 +1146,39 @@ void PrmDbTester::runPrmFileLoadEmptyFileName() {
     Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
 }
 
+void PrmDbTester::runPrmFileSaveNotConfigured() {
+    Os::Stub::File::Test::StaticData::setWriteResult(m_io_data, sizeof m_io_data);
+    Os::Stub::File::Test::StaticData::setNextStatus(Os::File::OP_OK);
+    this->runNominalPopulate();
+
+    this->clearEvents();
+    this->clearHistory();
+    Os::Stub::File::Test::StaticData::data.lastCalled = Os::Stub::File::Test::StaticData::NONE_FN;
+    this->sendCmd_PRM_SAVE_FILE(0, 12);
+    Fw::QueuedComponentBase::MsgDispatchStatus stat = this->m_impl.doDispatch();
+    EXPECT_EQ(stat, Fw::QueuedComponentBase::MSG_DISPATCH_OK);
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, PrmDbImpl::OPCODE_PRM_SAVE_FILE, 12, Fw::CmdResponse::EXECUTION_ERROR);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileNotConfigured_SIZE(1);
+    EXPECT_EQ(Os::Stub::File::Test::StaticData::data.lastCalled, Os::Stub::File::Test::StaticData::NONE_FN);
+    EXPECT_EQ(this->m_impl.m_state, PrmDbFileLoadState::IDLE);
+    EXPECT_EQ(this->m_impl.m_activeDb->getSize(), 2);
+
+    // Once a file is configured the same command saves normally
+    this->m_impl.configure("/prm/TestFile.prm");
+    this->clearEvents();
+    this->clearHistory();
+    this->sendCmd_PRM_SAVE_FILE(0, 13);
+    stat = this->m_impl.doDispatch();
+    EXPECT_EQ(stat, Fw::QueuedComponentBase::MSG_DISPATCH_OK);
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, PrmDbImpl::OPCODE_PRM_SAVE_FILE, 13, Fw::CmdResponse::OK);
+    ASSERT_EVENTS_SIZE(1);
+    ASSERT_EVENTS_PrmFileSaveComplete_SIZE(1);
+    ASSERT_EVENTS_PrmFileSaveComplete(0, 2);
+}
+
 void PrmDbTester::runPrmFileLoadSandboxViolation() {
     Fw::QueuedComponentBase::MsgDispatchStatus dispatchStatus;
 

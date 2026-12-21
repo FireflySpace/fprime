@@ -22,6 +22,7 @@ class PrmDbTester : public PrmDbGTestBase {
 
     void runNominalPopulate();
     void runNominalSaveFile();
+    void runPrmFileSaveNotConfigured();
     void runNominalLoadFile();
     void runMissingExtraParams();
     void runFileReadError();
